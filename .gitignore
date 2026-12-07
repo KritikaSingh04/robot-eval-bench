@@ -6,3 +6,4 @@ mujoco_menagerie/
 data/
 /trials*.csv
 /ideal.csv
+/pick_place_*.csv

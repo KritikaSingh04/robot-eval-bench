@@ -4,11 +4,11 @@ A test bench for a robot arm in MuJoCo. It asks one question of every controller
 
 ![Reach success rates for each controller, with 95% confidence intervals](results/results.png)
 
-I simulate a Franka Panda arm reaching for targets, run each controller through the same 200 seeded trials under imperfect conditions, record a dataset, check its quality, train a small neural network on it, and then test where that network stops working.
+I simulate a Franka Panda arm on two tasks, reaching a point and picking up a cube, and run every controller through the same seeded trials under imperfect conditions. Along the way I record a dataset, check its quality, train a small policy and a world model on it, add a camera, and measure where each part stops working.
 
 ![The arm reaching four targets in a row](demo_reach.gif)
 
-## What I found
+## What I found: reaching
 
 **1. Gravity was the main cause of misses.** With plain position control the arm sags a few millimetres under its own weight, because the motors only push when there is an error. Feeding the motors the gravity force directly (gravity compensation) took success from 75.0% to 98.0% in ideal conditions and from 53.5% to 87.0% in realistic ones.
 
@@ -32,7 +32,53 @@ I simulate a Franka Panda arm reaching for targets, run each controller through 
 
 The animations show single reaches with a perfect camera and motors, so the classical controller lands exactly; the numbers in the table come from the noisy trials.
 
-## How a trial works
+## What I found: pick and place
+
+The arm grasps a 4 cm cube at a random position and angle, carries it, and sets it down in a marked zone. Each trial varies the cube's mass and friction, the motors, and what the robot believes about the cube's position.
+
+![The arm picking up a cube and placing it in the green zone](pick_place.gif)
+
+**4. Gripping a rotated cube by its corners drops it.** Coming straight down without turning the wrist, the arm dropped or failed to grip about one cube in five, mostly cubes rotated more than about 30 degrees. Turning the gripper to match the cube's faces fixed it.
+
+| Conditions | Gripper not aligned | Gripper aligned |
+|---|---|---|
+| Ideal | 158/200 (79.0%) | 200/200 (100%) |
+| Realistic | 170/200 (85.0%) | 198/200 (99.0%) |
+
+**5. The gripper has a payload limit near 125 g.** Sweeping the cube's mass, with 40 trials per mass:
+
+| Cube mass | 100 g | 125 g | 150 g | 175 g | 200 g | 250 g |
+|---|---|---|---|---|---|---|
+| Success | 100% | 82% | 48% | 20% | 5% | 0% |
+
+This simulated gripper squeezes with about 1 N per finger, so friction cannot hold a heavier cube.
+
+## What I found: vision
+
+An overhead camera replaces the assumed position noise. The robot finds the cube's position and angle from the image using colour thresholding and the pinhole camera model.
+
+![The overhead camera's view, with the detected cube marked](camera_view.png)
+
+**6. A misplaced camera gives a steady error, and calibration removes it.** In realistic mode the camera is mounted 15 mm and 10 mm away from where the robot believes it is. Every estimate is then off by the same 18 mm in the same direction. Fitting a correction from 60 cubes at known positions brings the error to 0.1 mm.
+
+| | Before calibration | After calibration |
+|---|---|---|
+| Position error (median) | 18.0 mm | 0.1 mm |
+| Pick-and-place success | 158/200 (79.0%) | 195/200 (97.5%) |
+
+Building the detector surfaced three bugs: the cube overexposed to yellow under bright light and vanished from the colour rule; the cube's visible side faces pulled the estimate about 3 mm sideways; and a half-pixel indexing error left a steady 0.7 mm offset.
+
+## What I found: world model
+
+A network trained on the recorded reaches predicts the arm's next state from its current state and motor command. Chaining its predictions imagines a whole reach without the simulator.
+
+![World model hand-position error over a three-second imagined reach](world_model.png)
+
+**7. It imagines a full reach to within about 2 mm, and is least accurate while the arm moves fastest.** On 450 episodes it never saw, the median error peaks at 9.2 mm about 0.18 s in, then settles to 2.1 mm by the end of the reach. A predictor that assumes the arm stays still is off by 400 mm.
+
+**8. Its verdict on success is close but not reliable.** Judged from imagination alone, the success rate comes out at 83.8% against a real 91.3%; its verdicts agree with the simulator on 89.3% of episodes and it catches 32 of 39 real failures. Success depends on a margin of a few millimetres and on motor strength the model cannot observe, so a world model has to be checked against the real thing before its verdicts are trusted.
+
+## How a reach trial works
 
 1. A seed picks a random target and that trial's imperfections.
 2. A simulated camera reports the target, about 4 mm off.
@@ -53,6 +99,9 @@ Every trial comes from its seed, so any result can be reproduced exactly. With g
 | Train | `train_policy.py` | Behaviour cloning on successful episodes only; 15% held out |
 | Report | `make_report.py` | Reruns all seven experiments and builds the chart and table |
 | Demo | `make_demo.py` | Renders the two animations on this page |
+| Pick and place | `pick_place.py` | Grasp, carry and place a cube; gripper alignment; payload sweep; optional camera |
+| Vision | `vision.py` | Overhead camera, cube detector, perception error test, calibration |
+| World model | `world_model.py` | Trains a next-state predictor on the dataset and tests imagined reaches |
 
 ### The data checks
 
@@ -79,14 +128,21 @@ python check_dataset.py                      # 8 checks
 python train_policy.py                       # train the network
 python make_report.py                        # all results and the chart
 python make_demo.py                          # the two animations
+
+python pick_place.py --align --trials 200    # pick and place
+python pick_place.py --align --sweep         # payload limit
+python vision.py --calibrate --scenes 60     # calibrate the camera
+python pick_place.py --align --vision --trials 200
+python world_model.py                        # train and test the world model
 ```
 
-The classical results reproduce exactly. The learned results can differ by a few trials between machines, because training rounds slightly differently on different processors; the gap is largest outside the training area, where the network is guessing.
+The classical results reproduce exactly (vision results can shift by a trial, since rendering differs between graphics hardware). The learned results can differ by a few trials between machines, because training rounds slightly differently on different processors; the gap is largest outside the training area, where the network is guessing.
 
 ## Limits
 
-- The task is reaching a point, not grasping. The target position is given as coordinates, with noise standing in for a camera; there is no vision.
-- The learned controller is a small network that maps a target to joint angles in one shot. It is a way to exercise the evaluation pipeline, not a vision-language-action model.
+- Pick and place uses one cube on an empty table. The vision is classical colour detection with a single known object; there is no clutter and no learned perception.
+- The learned policy is a small network that maps a target to joint angles in one shot, and it covers reaching only. It exercises the evaluation pipeline; it is not a vision-language-action model.
+- The world model predicts joint states for the reach task. It does not model contact or the cube.
 - Everything is simulation. Nothing here has been tested on a physical arm.
 
 ## Tools
