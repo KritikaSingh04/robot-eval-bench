@@ -1,0 +1,13 @@
+situation,controller,passed,reachable,success_rate,ci_low,ci_high,median_error_mm
+still target,open-loop,169,197,0.8579,0.8022,0.8998,6.15
+still target,closed-loop,168,197,0.8528,0.7966,0.8955,6.0
+still target,learned,169,197,0.8579,0.8022,0.8998,5.94
+moving target,open-loop,0,199,0.0,0.0,0.0189,135.13
+moving target,closed-loop,171,199,0.8593,0.8042,0.9008,5.97
+moving target,learned,175,200,0.875,0.822,0.9139,6.11
+no gravity compensation,open-loop,107,197,0.5431,0.4734,0.6112,9.29
+no gravity compensation,closed-loop,168,197,0.8528,0.7966,0.8955,6.0
+no gravity compensation,learned,168,197,0.8528,0.7966,0.8955,5.94
+outside training area,open-loop,133,153,0.8693,0.8067,0.9138,6.35
+outside training area,closed-loop,134,153,0.8758,0.8142,0.919,6.23
+outside training area,learned,120,153,0.7843,0.7126,0.8421,6.92

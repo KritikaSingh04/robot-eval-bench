@@ -1,0 +1,11 @@
+robot,test,passed,trials,success_rate,ci_low,ci_high,median_error_mm
+Franka Panda,"open-loop, position only",133,200,0.665,0.597,0.7268,8.04
+UR5e,"open-loop, position only",106,200,0.53,0.4609,0.598,9.71
+Franka Panda,"open-loop, gravity comp.",184,200,0.92,0.874,0.9502,6.36
+UR5e,"open-loop, gravity comp.",172,200,0.86,0.8051,0.9013,6.29
+Franka Panda,"closed-loop, position only",184,200,0.92,0.874,0.9502,6.36
+UR5e,"closed-loop, position only",174,200,0.87,0.8163,0.9097,6.36
+Franka Panda,"open-loop, moving target",0,200,0.0,0.0,0.0188,396.38
+UR5e,"open-loop, moving target",0,200,0.0,0.0,0.0188,375.42
+Franka Panda,"closed-loop, moving target",184,200,0.92,0.874,0.9502,6.36
+UR5e,"closed-loop, moving target",170,200,0.85,0.7939,0.8929,6.37

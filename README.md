@@ -4,7 +4,7 @@ A test bench for a robot arm in MuJoCo. It asks one question of every controller
 
 ![Reach success rates for each controller, with 95% confidence intervals](results/results.png)
 
-I simulate a Franka Panda arm on two tasks, reaching a point and picking up a cube, and run every controller through the same seeded trials under imperfect conditions. Along the way I record a dataset, check its quality, train a small policy and a world model on it, add a camera, and measure where each part stops working.
+I simulate a Franka Panda arm on two tasks, reaching a point and picking up a cube, and run every controller through the same seeded trials under imperfect conditions. Along the way I record a dataset, check its quality, train policies and a world model on it, add a camera, compare open-loop with closed-loop control, and repeat the test on a second arm. Each section reports where that part stops working.
 
 ![The arm reaching four targets in a row](demo_reach.gif)
 
@@ -78,6 +78,47 @@ A network trained on the recorded reaches predicts the arm's next state from its
 
 **8. Its verdict on success is close but not reliable.** Judged from imagination alone, the success rate comes out at 83.8% against a real 91.3%; its verdicts agree with the simulator on 89.3% of episodes and it catches 32 of 39 real failures. Success depends on a margin of a few millimetres and on motor strength the model cannot observe, so a world model has to be checked against the real thing before its verdicts are trusted.
 
+## What I found: closed-loop control
+
+The controllers above choose their joint angles once. A closed-loop controller checks where the hand is 50 times a second and keeps steering it towards the target. I built a classical one, then trained a network to copy it from 1,000 demonstrations.
+
+![Open-loop and closed-loop controllers when the target jumps mid-reach: the open-loop arm goes to the old position, the closed-loop arm follows](demo_moving_target.gif)
+
+**9. On a still target feedback changes nothing; on a moving one it is the difference between 0% and 86%.** Success over reachable targets, 200 seeded trials per cell:
+
+| Situation | Open-loop | Closed-loop (classical) | Closed-loop (learned) |
+|---|---|---|---|
+| Still target | 85.8% | 85.3% | 85.8% |
+| Target jumps mid-reach | 0.0% | 85.9% | 87.5% |
+| No gravity compensation | 54.3% | 85.3% | 85.3% |
+| Targets outside training area | 86.9% | 87.6% | 78.4% |
+
+Feedback also removes the gravity sag without any model of gravity, because the controller keeps pushing until the hand arrives.
+
+**10. A learned policy generalises far better when it is built around feedback.** The one-shot network scored 22.5% outside its training area. The closed-loop network scores 78.4% there. The first memorised which joint angles go with which target; the second learned which way to move given the gap between hand and target, a rule that holds anywhere.
+
+All three controllers level off near 86% for the same reason: the camera misjudges the target by a few millimetres, and no controller can correct a target it was told wrongly.
+
+## What I found: a second arm
+
+The same test, with no robot-specific code, runs on a UR5e: six joints where the Panda has seven, a different shape and softer motors.
+
+![A UR5e arm reaching three targets with closed-loop control](demo_ur5e.gif)
+
+**11. Every finding repeats on a different robot.** Success over 200 seeded trials, median error in brackets:
+
+| Test | Franka Panda | UR5e |
+|---|---|---|
+| Open-loop, position only | 66.5% (8.0 mm) | 53.0% (9.7 mm) |
+| Open-loop, gravity compensation | 92.0% (6.4 mm) | 86.0% (6.3 mm) |
+| Closed-loop, position only | 92.0% (6.4 mm) | 87.0% (6.4 mm) |
+| Open-loop, moving target | 0.0% | 0.0% |
+| Closed-loop, moving target | 92.0% | 85.0% |
+
+The UR5e sags more under position control because its motors are less stiff and it carries more moving mass. Targets here are drawn from random poses near each arm's home position, so the Panda's numbers differ from the tables above.
+
+Before testing, the script compares the two robots' conventions. Units, gravity and time step match, so errors are comparable. Two things do not: the joint counts, so a policy trained on one arm's joint angles cannot run on the other, and the direction each arm faces (+x for the Panda, +y for the UR5e), so a target area defined for one would be misplaced for the other.
+
 ## How a reach trial works
 
 1. A seed picks a random target and that trial's imperfections.
@@ -102,6 +143,9 @@ Every trial comes from its seed, so any result can be reproduced exactly. With g
 | Pick and place | `pick_place.py` | Grasp, carry and place a cube; gripper alignment; payload sweep; optional camera |
 | Vision | `vision.py` | Overhead camera, cube detector, perception error test, calibration |
 | World model | `world_model.py` | Trains a next-state predictor on the dataset and tests imagined reaches |
+| Closed loop | `closed_loop.py` | Classical and learned feedback controllers; moving targets; comparison with open-loop |
+| Second arm | `second_arm.py` | Robot-agnostic bench on the Panda and a UR5e, with a conventions check |
+| More demos | `make_demo2.py` | Renders the moving-target and UR5e animations |
 
 ### The data checks
 
@@ -134,6 +178,13 @@ python pick_place.py --align --sweep         # payload limit
 python vision.py --calibrate --scenes 60     # calibrate the camera
 python pick_place.py --align --vision --trials 200
 python world_model.py                        # train and test the world model
+
+python closed_loop.py --record               # demonstrations from the feedback controller
+python closed_loop.py --train
+python closed_loop.py                        # open-loop vs closed-loop vs learned
+
+cd mujoco_menagerie && git sparse-checkout add universal_robots_ur5e && cd ..
+python second_arm.py                         # the same bench on a UR5e
 ```
 
 The classical results reproduce exactly (vision results can shift by a trial, since rendering differs between graphics hardware). The learned results can differ by a few trials between machines, because training rounds slightly differently on different processors; the gap is largest outside the training area, where the network is guessing.
@@ -141,7 +192,7 @@ The classical results reproduce exactly (vision results can shift by a trial, si
 ## Limits
 
 - Pick and place uses one cube on an empty table. The vision is classical colour detection with a single known object; there is no clutter and no learned perception.
-- The learned policy is a small network that maps a target to joint angles in one shot, and it covers reaching only. It exercises the evaluation pipeline; it is not a vision-language-action model.
+- The learned policies are small networks trained by copying a classical controller, and they cover reaching only. They exercise the evaluation pipeline; they are not vision-language-action models.
 - The world model predicts joint states for the reach task. It does not model contact or the cube.
 - Everything is simulation. Nothing here has been tested on a physical arm.
 
