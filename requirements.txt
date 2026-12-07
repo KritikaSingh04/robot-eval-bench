@@ -1,7 +1,8 @@
-pandas
+mujoco
 numpy
-scikit-learn
-joblib
-fastapi
-uvicorn
-pydantic
+pandas
+pyarrow
+torch
+imageio
+matplotlib
+pillow
