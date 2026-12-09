@@ -200,4 +200,4 @@ The classical results reproduce exactly (vision results can shift by a trial, si
 
 MuJoCo, Python, NumPy, pandas, PyTorch, Matplotlib. Arm model from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie).
 
-Kritika Singh · [Portfolio](https://kritikasingh04.github.io/) · MIT License
+Kritika Singh · MIT License
